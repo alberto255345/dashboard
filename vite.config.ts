@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 
-// https://vitejs.dev/config/
 export default defineConfig({
   base: "/",
   plugins: [react()],
@@ -13,13 +12,11 @@ export default defineConfig({
     port: 8080,
     strictPort: true,
     host: true,
-    origin: "http://0.0.0.0:8080",
     proxy: {
       '/api': {
-        target: 'https://us-apia.coolkit.cc',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
+        target: 'http://127.0.0.1:8081',
+        changeOrigin: false,
       },
-    }
+    },
   },
 });
