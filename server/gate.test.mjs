@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import { createGateServer } from './index.mjs';
 
 const origin = 'https://gate.example.test';
-const code = 'fake-code-only-for-tests';
 const env = {
   EWELINK_WEBHOOK_URL: 'https://us-apia.coolkit.cc/v2/smartscene2/webhooks/execute?id=' + '0'.repeat(32),
-  GATE_ACCESS_CODE: code,
   GATE_ALLOWED_ORIGINS: origin,
 };
 
@@ -27,25 +25,24 @@ async function withServer(fn, options = {}) {
   const url = 'http://127.0.0.1:' + server.address().port;
   const request = (overrides = {}) => fetch(url + '/api/gate/open', {
     method: 'POST',
-    headers: { Origin: origin, Authorization: 'Bearer ' + code },
+    headers: { Origin: origin },
     ...overrides,
   });
   try { await fn({ request, calls, advance: (milliseconds) => { currentTime += milliseconds; } }); }
   finally { await new Promise((resolve) => server.close(resolve)); }
 }
 
-test('GET não aciona e POST sem origem ou com código inválido é recusado', async () => {
+test('recusa GET e POST de outra origem ou com corpo', async () => {
   await withServer(async ({ request, calls }) => {
     assert.equal((await request({ method: 'GET' })).status, 405);
-    assert.equal((await request({ headers: { Authorization: 'Bearer ' + code } })).status, 403);
-    assert.equal((await request({ headers: { Origin: 'https://wrong.example.test', Authorization: 'Bearer ' + code } })).status, 403);
-    assert.equal((await request({ headers: { Origin: origin } })).status, 401);
-    assert.equal((await request({ headers: { Origin: origin, Authorization: 'Bearer wrong' } })).status, 401);
+    assert.equal((await request({ headers: {} })).status, 403);
+    assert.equal((await request({ headers: { Origin: 'https://wrong.example.test' } })).status, 403);
+    assert.equal((await request({ body: 'unexpected' })).status, 403);
     assert.equal(calls.length, 0);
   });
 });
 
-test('código válido aciona somente o transporte simulado e aplica intervalo de segurança', async () => {
+test('POST sem código aciona o transporte simulado e respeita o intervalo', async () => {
   await withServer(async ({ request, calls, advance }) => {
     const reply = await request();
     assert.equal(reply.status, 200);
@@ -72,7 +69,7 @@ test('erro do eWeLink em HTTP 200 não é tratado como sucesso e não expõe det
 });
 
 test('sem segredo ou com URL de outro domínio, bloqueia por padrão', async () => {
-  for (const config of [{ ...env, GATE_ACCESS_CODE: '' }, { ...env, EWELINK_WEBHOOK_URL: 'https://example.test' }]) {
+  for (const config of [{ ...env, EWELINK_WEBHOOK_URL: '' }, { ...env, EWELINK_WEBHOOK_URL: 'https://example.test' }]) {
     await withServer(async ({ request, calls }) => {
       assert.equal((await request()).status, 503);
       assert.equal(calls.length, 0);
@@ -80,16 +77,23 @@ test('sem segredo ou com URL de outro domínio, bloqueia por padrão', async () 
   }
 });
 
-test('limita tentativas inválidas por instância', async () => {
-  await withServer(async ({ request, calls, advance }) => {
-    for (let i = 0; i < 5; i++) {
-      assert.equal((await request({ headers: { Origin: origin, Authorization: 'Bearer bad' } })).status, 401);
+test('recusa outro comando enquanto há um acionamento em andamento', async () => {
+  let markStarted;
+  let finish;
+  const started = new Promise((resolve) => { markStarted = resolve; });
+  const upstream = new Promise((resolve) => { finish = resolve; });
+  await withServer(async ({ request }) => {
+    const first = request();
+    await Promise.race([started, first.then((reply) => {
+      assert.fail(`Primeiro comando recusado: ${reply.status}`);
+    })]);
+    try {
+      assert.equal((await request()).status, 429);
+    } finally {
+      finish(new Response(JSON.stringify({ error: 0 })));
+      assert.equal((await first).status, 200);
     }
-    assert.equal((await request()).status, 429);
-    assert.equal(calls.length, 0);
-    advance(60001);
-    assert.equal((await request()).status, 200);
-  });
+  }, { fetchImpl: () => { markStarted(); return upstream; } });
 });
 
 test('falha de rede retorna erro e não tenta novamente', async () => {

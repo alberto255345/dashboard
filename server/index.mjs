@@ -1,5 +1,4 @@
 import { createServer } from 'node:http';
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +14,6 @@ const mime = {
   '.woff2': 'font/woff2',
 };
 
-const digest = (value) => createHash('sha256').update(value).digest();
 const validWebhook = (value) => {
   try {
     const url = new URL(value);
@@ -44,13 +42,8 @@ export function createGateServer({
   log = (event) => console.log(JSON.stringify({ event, time: new Date().toISOString() })),
 } = {}) {
   const webhook = validWebhook(env.EWELINK_WEBHOOK_URL);
-  const accessCode = env.GATE_ACCESS_CODE || '';
-  const configured = Boolean(webhook && accessCode.length >= 16 && accessCode.length <= 256 &&
-    /^[\x21-\x7e]+$/.test(accessCode));
-  const expected = digest(accessCode);
   const allowedOrigins = new Set((env.GATE_ALLOWED_ORIGINS || 'https://gate.agendapramim.app')
     .split(',').map((origin) => origin.trim()).filter(Boolean));
-  let invalidAttempts = [];
   let inFlight = false;
   let nextAllowed = 0;
 
@@ -67,7 +60,7 @@ export function createGateServer({
         req.resume();
         return json(res, 405, 'Método não permitido.');
       }
-      if (!configured) {
+      if (!webhook) {
         req.resume();
         return json(res, 503, 'A abertura não está configurada.');
       }
@@ -78,20 +71,6 @@ export function createGateServer({
       }
 
       const time = now();
-      invalidAttempts = invalidAttempts.filter((attempt) => time - attempt < 60000);
-      if (invalidAttempts.length >= 5) {
-        res.setHeader('Retry-After', '60');
-        return json(res, 429, 'Muitas tentativas. Aguarde um minuto.');
-      }
-
-      const header = req.headers.authorization || '';
-      const code = header.startsWith('Bearer ') ? header.slice(7) : '';
-      if (!code || code.length > 256 || !timingSafeEqual(digest(code), expected)) {
-        invalidAttempts.push(time);
-        log('gate_access_denied');
-        return json(res, 401, 'Código de acesso inválido.');
-      }
-
       if (inFlight || time < nextAllowed) {
         res.setHeader('Retry-After', '10');
         return json(res, 429, 'Aguarde antes de tentar novamente.');
