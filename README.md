@@ -1,30 +1,55 @@
-# React + TypeScript + Vite
+# Dashboard — Portão
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+O serviço único do Cloud Run entrega o frontend React/Vite e recebe a solicitação
+de abertura em um backend Node.js (sem novas dependências). O endereço secreto
+do eWeLink é lido durante a execução do servidor, nunca durante o build.
 
-Currently, two official plugins are available:
+## Configuração no Cloud Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Antes de implantar esta versão no serviço existente:
 
-## Expanding the ESLint configuration
+1. Crie um novo webhook de cena no eWeLink e revogue o anterior, se já foi compartilhado.
+2. Crie o segredo `EWELINK_WEBHOOK_URL` no Secret Manager com a URL completa.
+3. Conceda à conta de serviço de execução acesso a esse segredo.
+4. No Cloud Run, em **Contêineres > Variáveis e secrets**, referencie o segredo como
+   variável de ambiente `EWELINK_WEBHOOK_URL`. Remova a variável antiga `VITE_API_URL`.
+5. Mantenha o domínio existente. Por padrão, a origem permitida no navegador é
+   `https://gate.agendapramim.app`. Para adicionar outras, configure
+   `GATE_ALLOWED_ORIGINS` com origens HTTPS separadas por vírgula, sem barra final.
+6. Implante a imagem produzida pelo Dockerfile. Sem um webhook válido, a API retorna 503.
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+O deploy continua no mesmo Cloud Run, escutando `PORT`. O botão **Abrir Portão**
+envia o comando depois de ser pressionado por três segundos.
 
-- Configure the top-level `parserOptions` property like this:
+## Acesso público e limites
 
-```js
-export default {
-  // other rules...
-  parserOptions: {
-    ecmaVersion: 'latest',
-    sourceType: 'module',
-    project: ['./tsconfig.json', './tsconfig.node.json'],
-    tsconfigRootDir: __dirname,
-  },
-}
+- Qualquer pessoa com acesso ao site pode solicitar a abertura. A validação de
+  origem limita solicitações feitas por páginas de outros domínios no navegador,
+  mas a API não autentica usuários. O pressionamento é um controle da interface.
+- O servidor aceita um comando por vez e espera dez segundos após cada tentativa.
+  Esse intervalo é mantido em memória por instância e é zerado em reinícios.
+- A URL do webhook fica no servidor. O backend omite a resposta bruta do eWeLink
+  e não repete comandos automaticamente.
+- A confirmação indica que o eWeLink aceitou o comando. A posição física do portão
+  não é verificada.
+
+## Desenvolvimento e testes
+
+```bash
+npm ci
+npm test
+npm run build
+npm start
 ```
 
-- Replace `plugin:@typescript-eslint/recommended` to `plugin:@typescript-eslint/recommended-type-checked` or `plugin:@typescript-eslint/strict-type-checked`
-- Optionally add `plugin:@typescript-eslint/stylistic-type-checked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and add `plugin:react/recommended` & `plugin:react/jsx-runtime` to the `extends` list
+O servidor sem webhook não aciona o portão. Os testes de integração usam
+exclusivamente um transporte simulado, sem chamadas ao eWeLink.
+
+Para desenvolvimento do frontend, o Vite encaminha /api a um backend local na
+porta 8081: execute o servidor com PORT=8081 e o Vite com npm run dev.
+Se estiver usando um ambiente autorizado de teste, configure a origem local
+explicitamente. Não use o webhook real para desenvolvimento.
+
+O formato esperado para sucesso do eWeLink é HTTP 2xx com JSON contendo
+`error: 0`; se a API não confirmar, a interface avisa que não foi possível
+confirmar o comando.

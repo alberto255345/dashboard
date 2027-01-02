@@ -50,7 +50,7 @@
   }    
 }
 
-button {
+main#app button {
   color: var(--bg);
   font-weight: 600;
   /*     background-image: linear-gradient(90deg, #fcecfe, #fbf6e7, #e6fcf5); */
@@ -69,13 +69,13 @@ button {
   transition: all var(--spring-duration) var(--spring-easing);
 }
 
-/* button:hover:not(:active), */
-button.active {
+/* main#app button:hover:not(:active), */
+main#app button.active {
   transition-duration: calc(var(--spring-duration)*0.5);
   scale: 1.2;
   box-shadow: 0 4px 8px -2px hsl(var(--glow-hue) 50% 20% / 50%), inset 0 0 0 transparent;
 }
-button:active {
+main#app button:active {
   scale: 1.1;
   transition-duration: calc(var(--spring-duration)*0.5);
 }
@@ -100,10 +100,10 @@ button:active {
   mix-blend-mode: plus-lighter;
   animation: shimmer 1s linear infinite both;
 }
-button:hover .shimmer::before,
-button:hover .shimmer::after,
-button.active .shimmer::before,
-button.active .shimmer::after {
+main#app button:hover .shimmer::before,
+main#app button:hover .shimmer::after,
+main#app button.active .shimmer::before,
+main#app button.active .shimmer::after {
   opacity: 1;
   animation: shine 1.2s ease-in 1 forwards;
 }
@@ -133,7 +133,7 @@ button.active .shimmer::after {
   z-index: 2;
 }
 
-button .text {
+main#app button .text {
   /* color: transparent; */
   color: black;
   background-clip: text;
@@ -144,8 +144,8 @@ button .text {
   background-position: center 200%;
 }
 
-button:hover .text,
-button.active .text {
+main#app button:hover .text,
+main#app button.active .text {
   animation: text .66s ease-in 1 both;
 }
 
