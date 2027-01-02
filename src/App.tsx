@@ -1,38 +1,30 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-import * as React from "react";
 import { useState, useRef, useCallback, useEffect } from "react";
-import Grid from "@mui/material/Grid";
+import type { MouseEvent } from "react";
+import NavigationBar from "./Navbar";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import axios from "axios";
 import { useLongPress } from "use-long-press";
 
-interface ButtonUsageProps {
-  style: React.CSSProperties; // Definindo o tipo para CSSProperties
-}
-
-const ButtonUsage: React.FC<ButtonUsageProps> = ({ style }) => {
+export default function App() {
   const [progress, setProgress] = useState(0);
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
-  const progressBarContainerRef = useRef<HTMLDivElement>(null);
   const holdTime = 3000; // 3 seconds
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [isActive, setIsActive] = useState<boolean>(false);
   const startTimeRef = useRef<number>(0);
 
   const stopProgress = useCallback(() => {
     if (intervalRef.current !== null) clearInterval(intervalRef.current);
     intervalRef.current = null;
     setProgress(0);
-    setIsActive(false);
   }, []);
 
   useEffect(() => () => {
     if (intervalRef.current !== null) clearInterval(intervalRef.current);
   }, []);
 
-  const handleContextMenu = (event: React.MouseEvent) => {
+  const handleContextMenu = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
   };
 
@@ -77,7 +69,6 @@ const ButtonUsage: React.FC<ButtonUsageProps> = ({ style }) => {
       startTimeRef.current = Date.now();
       if (intervalRef.current !== null) clearInterval(intervalRef.current);
       intervalRef.current = setInterval(updateProgressBar, 10); // Update every 10ms
-      setIsActive(true);
     },
     onFinish: stopProgress,
     onCancel: stopProgress,
@@ -86,40 +77,22 @@ const ButtonUsage: React.FC<ButtonUsageProps> = ({ style }) => {
   });
 
   return (
-    <main id="app" style={style}>
-      <Grid item style={{ display: "grid" }}>
-        <label style={{ color: "white" }}>
-          Para abrir, mantenha pressionado por 3 segundos.
-        </label>
-        <button disabled={sending} className={isActive ? 'active' : ''} style={{ marginTop: "25px" }} onContextMenu={handleContextMenu} {...bind()}>
-          <span className="text">Abrir Portão</span>
-          <span className="shimmer"></span>
-        </button>
-        <div
-          id="progressBarContainer"
-          ref={progressBarContainerRef}
-          style={{
-            display: progress > 0 ? "block" : "none",
-            width: "100%",
-            backgroundColor: "#e0e0e0",
-            height: "30px",
-            marginTop: "10px",
-          }}
-        >
-          <div
-            id="progressBar"
-            style={{
-              width: `${progress}%`,
-              height: "100%",
-              backgroundColor: "#76c7c0",
-            }}
-          ></div>
-        </div>
-      </Grid>
+    <main className="portal">
+      <NavigationBar />
+      <h1>Acesso à garagem</h1>
+      <button
+        type="button"
+        className="gate-button"
+        disabled={sending}
+        aria-describedby="gate-hint"
+        onContextMenu={handleContextMenu}
+        {...bind()}
+      >
+        <span className="gate-progress" style={{ transform: `scaleX(${progress / 100})` }} aria-hidden="true" />
+        {sending ? "Enviando comando…" : "Abrir portão"}
+      </button>
+      <p className="gate-hint" id="gate-hint">Segure por 3 segundos</p>
       <ToastContainer />
     </main>
   );
-};
-
-export default ButtonUsage;
-
+}
